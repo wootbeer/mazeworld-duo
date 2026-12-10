@@ -58,7 +58,7 @@ $(W)/headless.o: headless.c port.h ; @mkdir -p $(W); $(WCC) $(WFLAGS) -Umain -c 
 win: Mazeworld.exe mzport-headless.exe
 mzport-headless.exe: $(call objs,$(W)) $(W)/headless.o
 	$(WCC) -o $@ $^ -static -lm
-$(W)/mazeworld_rc.o: mazeworld.rc ; @mkdir -p $(W); $(WINDRES) $< -o $@
+$(W)/mazeworld_rc.o: mazeworld.rc mazeworld.manifest ; @mkdir -p $(W); $(WINDRES) $< -o $@
 Mazeworld.exe: $(call objs,$(W)) $(W)/sdl_main.o $(W)/mazeworld_rc.o
 	$(WCC) -o $@ $^ -static -L$(SDLW)/lib -lmingw32 -lSDL2main -lSDL2 -mwindows -lm -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lcomdlg32 -lsetupapi -lversion -luuid -lhid
 

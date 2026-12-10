@@ -23,3 +23,6 @@ BEGIN
     VALUE "Translation", 0x409, 1200
   END
 END
+
+// Common Controls 6 (Help > About This Port)
+1 24 "mazeworld.manifest"

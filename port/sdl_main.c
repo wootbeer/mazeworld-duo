@@ -18,6 +18,8 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <commdlg.h>
+#include <commctrl.h>
+#include <shellapi.h>
 #endif
 
 int g_idle_limit = 0x7FFFFFFF;
@@ -188,7 +190,10 @@ static void build_menus_original(HMENU options) {
     AppendMenuA(bar, MF_POPUP, (UINT_PTR)popup(MENU_FILE, file), "&File");
     AppendMenuA(bar, MF_POPUP, (UINT_PTR)popup(MENU_O_SIZE, size), "&Window Size");
     AppendMenuA(bar, MF_POPUP, (UINT_PTR)options, "&Options");
-    AppendMenuA(bar, MF_POPUP, (UINT_PTR)popup(MENU_APPLE, help), "&Help");
+    HMENU h = popup(MENU_APPLE, help);
+    AppendMenuA(h, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(h, MF_STRING, (UINT_PTR)CMD(MENU_PORT_ABOUT, 1), "About This &Port...");
+    AppendMenuA(bar, MF_POPUP, (UINT_PTR)h, "&Help");
 }
 static void build_menus(HWND hwnd) {
     static const char *const game[] = {"&About Mazeworld Catacombs...\tCtrl+/", NULL};
@@ -224,8 +229,44 @@ static void build_menus(HWND hwnd) {
     AppendMenuA(options, MF_SEPARATOR, 0, NULL);
     AppendMenuA(options, MF_POPUP, (UINT_PTR)popup(MENU_OPTIONS, legacy), "&Legacy");
     AppendMenuA(bar, MF_POPUP, (UINT_PTR)options, "&Options");
-    AppendMenuA(bar, MF_POPUP, (UINT_PTR)popup(MENU_APPLE, game), "&Help");
+    HMENU h = popup(MENU_APPLE, game);
+    AppendMenuA(h, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(h, MF_STRING, (UINT_PTR)CMD(MENU_PORT_ABOUT, 1), "About This &Port...");
+    AppendMenuA(bar, MF_POPUP, (UINT_PTR)h, "&Help");
     SetMenu(hwnd, bar);
+}
+/* Help > About This Port: who made it and the credits */
+static HRESULT CALLBACK about_link(HWND h, UINT msg, WPARAM wp, LPARAM lp, LONG_PTR data) {
+    if (msg == TDN_HYPERLINK_CLICKED) ShellExecuteW(h, L"open", (LPCWSTR)lp, NULL, NULL, SW_SHOWNORMAL);
+    return S_OK;
+}
+static void about_port(void) {
+    TASKDIALOGCONFIG c = {sizeof c};
+    c.hwndParent = GetActiveWindow();
+    c.dwFlags = TDF_ENABLE_HYPERLINKS | TDF_ALLOW_DIALOG_CANCELLATION;
+    c.dwCommonButtons = TDCBF_OK_BUTTON;
+    c.pszWindowTitle = L"About This Port";
+    c.pszMainInstruction = L"Mazeworld Duo " MZ_VERSION;
+    c.pszContent =
+        L"By wootbeer: <a href=\"https://github.com/wootbeer\">github.com/wootbeer</a>\n"
+        L"<a href=\"https://github.com/wootbeer/mazeworld-duo\">github.com/wootbeer/mazeworld-duo</a>\n\n"
+        L"Mazeworld and Mazeworld Catacombs by Michael R. Howard, Farfetch Software.\n\n"
+        L"Credits:\n"
+        L"StuffIt decoding from The Unarchiver's XADMaster (LGPL-2.1)\n"
+        L"\"Geneva 9\" font by Kelsey Higham (CC BY 3.0)\n"
+        L"<a href=\"https://libsdl.org\">SDL2</a> (zlib license)\n\n"
+        L"Unofficial, and not affiliated with the rights holders.";
+    c.pfCallback = about_link;
+    /* looked up, not linked: Common Controls 6 has it, an older one does not */
+    typedef HRESULT (WINAPI *TaskDialogFn)(const TASKDIALOGCONFIG *, int *, int *, BOOL *);
+    HMODULE cc = GetModuleHandleW(L"comctl32.dll");
+    if (!cc) cc = LoadLibraryW(L"comctl32.dll");
+    TaskDialogFn td = cc ? (TaskDialogFn)(void (*)(void))GetProcAddress(cc, "TaskDialogIndirect") : NULL;
+    if (!td || FAILED(td(&c, NULL, NULL, NULL)))
+        MessageBoxW(c.hwndParent, L"Mazeworld Duo " MZ_VERSION L"\nBy wootbeer: github.com/wootbeer\n\n"
+                    L"Games by Michael R. Howard, Farfetch Software.\nStuffIt decoding from The Unarchiver's XADMaster "
+                    L"(LGPL-2.1)\n\"Geneva 9\" font by Kelsey Higham (CC BY 3.0)\nSDL2 (zlib license)",
+                    L"About This Port", MB_OK);
 }
 /* the port's own menu items: they change at once, without the game */
 static const int volume_levels[] = {100, 75, 50, 25, 0};
@@ -241,6 +282,7 @@ static void port_choose(int menu, int item) {
     if (menu == MENU_PORT_CONTROLS) { settings.orig_classic = !settings.orig_classic; settings_save(); }
     if (menu == MENU_PORT_LABELS) { settings.orig_classic_labels = !settings.orig_classic_labels; settings_save(); }
     if (menu == MENU_PORT_GAME && item >= 1 && item <= NGAMES && found[item - 1][0]) { switch_to = item - 1; shell_request_quit(); }
+    if (menu == MENU_PORT_ABOUT) about_port();
 }
 /* checks and greys each item as the original's menu bar would be just then */
 static void update_popup(HMENU m) {
