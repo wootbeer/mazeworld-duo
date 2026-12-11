@@ -58,7 +58,8 @@ until a name is certain. Original's certain names are in `game/orig_names.h`.
   `goto X Y`, `near R D`, `face R`, `fire N`, `wait N`.
 
 Not reached by a test yet: Mazeworld Original's moving type $13 shot and the level 4 hunter's
-$3D shot, Apple events, and Load / Save Game on a real file.
+$3D shot, and Apple events. Load / Save Game is tested through the rig's own file dialogs
+(`mwo_saveload.txt`); the port's Windows dialogs are not.
 
 ## Left out on purpose
 

@@ -1,0 +1,11 @@
+# Mazeworld Original: Save Game As, then a change (life), then Load Game: the saved game comes back
+# level 2
+60 click 320 240
+400 tap space
+430 menu 129 6
+480 tap space
+500 setg 56EA 60
+700 tap space
+730 menu 129 4
+780 tap space
+900 mmove 0 0
