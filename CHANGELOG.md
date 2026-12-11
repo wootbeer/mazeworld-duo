@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.1 Beta] - Unreleased
+## [0.1.1 Beta] - 2026-12-10
 
 ### Added
 - Help > About This Port, with the credits

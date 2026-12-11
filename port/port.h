@@ -1,7 +1,7 @@
 /* The native port: what the runtime (rt.c), the time module (vbl.c) and the front end share. */
 #ifndef PORT_H
 #define PORT_H
-#define MZ_VERSION L"0.1.0 Beta"   /* shown in Help > About This Port */
+#define MZ_VERSION L"0.1.1 Beta"   /* shown in Help > About This Port */
 #include <stdint.h>
 #include <stddef.h>
 
