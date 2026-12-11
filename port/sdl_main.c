@@ -62,14 +62,18 @@ void port_quit(void) { longjmp(done, 1); }
  * "port settings.txt" beside it */
 static struct {
     int volume;                 /* percent of the game's output */
-    int x, y, w, h, full;       /* the window: position and client size when not fullscreen (w 0: none saved) */
+    struct { int x, y, w, h, full; } geo[2];   /* each game's window: position and client size when not
+                                                  fullscreen (w 0: none saved) */
+    int integer_scale;          /* Options > Display > Integer Scaling */
+    int smooth;                 /* Options > Display > Smooth Scaling */
     char archive[1024];         /* the game archive the player chose, if it is not next to the program */
     int orig_classic;           /* Mazeworld Original: its own mouse movement and gestures, not the keys */
     int orig_classic_labels;    /* Mazeworld Original: the labels as it draws them, cut off */
     int game;                   /* the game played last */
     char archive2[1024];        /* Mazeworld Original's archive, if chosen */
-} settings = {100, 0, 0, 0, 0, 0, "", 0, 0, 0, ""};
+} settings = {100};
 static char settings_path[1024];
+#define GEO settings.geo[running < 0 ? 0 : running]   /* the window of the game being played */
 
 /* The games the port knows, by their application's creator code. An archive given on the command
  * line, or any archive next to the program, is recognised by the application inside it. */
@@ -84,6 +88,8 @@ static int switch_to = -1;            /* the game to start when this one has qui
 static char *archive_setting(int g) { return g ? settings.archive2 : settings.archive; }
 
 static void settings_save(void);
+static void apply_display(void);
+static int redraw;
 
 static void sound_out(const int16_t *in, int n) {
     if (!audio) return;
@@ -215,7 +221,9 @@ static void build_menus(HWND hwnd) {
     }
     static const char *const volume[] = {"&100%", "&75%", "&50%", "&25%", "&Mute", NULL};
     HMENU options = CreatePopupMenu();
+    static const char *const display[] = {"&Integer Scaling", "&Smooth Scaling", NULL};
     AppendMenuA(options, MF_POPUP, (UINT_PTR)popup(MENU_PORT_VOLUME, volume), "&Volume");
+    AppendMenuA(options, MF_POPUP, (UINT_PTR)popup(MENU_PORT_DISPLAY, display), "&Display");
     if (running == 1) {
         AppendMenuA(options, MF_STRING, (UINT_PTR)CMD(MENU_PORT_CONTROLS, 1), "&Classic Mouse Controls");
         AppendMenuA(options, MF_STRING, (UINT_PTR)CMD(MENU_PORT_LABELS, 1), "Classic &Labels");
@@ -274,6 +282,7 @@ static int port_item_state(int menu, int item, int *checked) {
     if (menu == MENU_PORT_GAME) { *checked = item - 1 == running; return item - 1 != running && found[item - 1][0]; }
     if (menu == MENU_PORT_CONTROLS) { *checked = settings.orig_classic; return 1; }
     if (menu == MENU_PORT_LABELS) { *checked = settings.orig_classic_labels; return 1; }
+    if (menu == MENU_PORT_DISPLAY) { *checked = item == 1 ? settings.integer_scale : settings.smooth; return 1; }
     *checked = menu == MENU_PORT_VOLUME && item >= 1 && item <= 5 && settings.volume == volume_levels[item - 1];
     return 1;
 }
@@ -283,6 +292,10 @@ static void port_choose(int menu, int item) {
     if (menu == MENU_PORT_LABELS) { settings.orig_classic_labels = !settings.orig_classic_labels; settings_save(); }
     if (menu == MENU_PORT_GAME && item >= 1 && item <= NGAMES && found[item - 1][0]) { switch_to = item - 1; shell_request_quit(); }
     if (menu == MENU_PORT_ABOUT) about_port();
+    if (menu == MENU_PORT_DISPLAY) {
+        if (item == 1) settings.integer_scale = !settings.integer_scale; else settings.smooth = !settings.smooth;
+        settings_save(); apply_display(); redraw = 1;
+    }
 }
 /* checks and greys each item as the original's menu bar would be just then */
 static void update_popup(HMENU m) {
@@ -319,6 +332,13 @@ static void install_menus(void) {
 #endif
 
 /* ---------- presentation ---------- */
+
+/* Options > Display: whole-number scaling only (the rest of the window black), and smooth or sharp
+ * (nearest) scaling */
+static void apply_display(void) {
+    SDL_RenderSetIntegerScale(ren, settings.integer_scale ? SDL_TRUE : SDL_FALSE);
+    SDL_SetTextureScaleMode(tex, settings.smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+}
 
 static uint32_t shown[SCREEN_W * SCREEN_H];
 static int redraw = 1;           /* the window needs drawing even if the screen has not changed */
@@ -362,7 +382,7 @@ static void present(void) {
 /* Alt+Enter: fullscreen (the menu bar is taken away meanwhile) */
 static void toggle_fullscreen(void) {
     int full = !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP);
-    if (full) { SDL_GetWindowPosition(win, &settings.x, &settings.y); SDL_GetWindowSize(win, &settings.w, &settings.h); }   /* to come back to */
+    if (full) { SDL_GetWindowPosition(win, &GEO.x, &GEO.y); SDL_GetWindowSize(win, &GEO.w, &GEO.h); }   /* to come back to */
 #ifdef _WIN32
     { SDL_SysWMinfo info; SDL_VERSION(&info.version);
       if (SDL_GetWindowWMInfo(win, &info)) SetMenu(info.info.win.window, full ? NULL : bar); }
@@ -440,11 +460,17 @@ static void prefs_location(void) {
 }
 static void settings_load(void) {
     FILE *f = fopen(settings_path, "r"); if (!f) return;
-    char line[256]; int v;
+    char line[256]; int v, a, b, c, d;
     while (fgets(line, sizeof line, f))
         if (sscanf(line, "volume=%d", &v) == 1 && v >= 0 && v <= 100) settings.volume = v;
-        else if (sscanf(line, "window=%d,%d,%d,%d", &settings.x, &settings.y, &settings.w, &settings.h) == 4) {}
-        else if (sscanf(line, "fullscreen=%d", &v) == 1) settings.full = v != 0;
+        else if (sscanf(line, "window%d=%d,%d,%d,%d", &v, &a, &b, &c, &d) == 5 && (v == 0 || v == 1))
+            { settings.geo[v].x = a; settings.geo[v].y = b; settings.geo[v].w = c; settings.geo[v].h = d; }
+        else if (sscanf(line, "window=%d,%d,%d,%d", &a, &b, &c, &d) == 4)                   /* 0.1.0 */
+            { settings.geo[0].x = a; settings.geo[0].y = b; settings.geo[0].w = c; settings.geo[0].h = d; }
+        else if (sscanf(line, "fullscreen%d=%d", &v, &a) == 2 && (v == 0 || v == 1)) settings.geo[v].full = a != 0;
+        else if (sscanf(line, "fullscreen=%d", &v) == 1) settings.geo[0].full = v != 0;
+        else if (sscanf(line, "integer_scaling=%d", &v) == 1) settings.integer_scale = v != 0;
+        else if (sscanf(line, "smooth_scaling=%d", &v) == 1) settings.smooth = v != 0;
         else if (sscanf(line, "original_classic_mouse=%d", &v) == 1) settings.orig_classic = v != 0;
         else if (sscanf(line, "original_classic_labels=%d", &v) == 1) settings.orig_classic_labels = v != 0;
         else if (sscanf(line, "game=%d", &v) == 1) settings.game = v == 1;
@@ -459,7 +485,10 @@ static void settings_save(void) {
     if (!settings_path[0]) return;
     FILE *f = fopen(settings_path, "w"); if (!f) return;
     fprintf(f, "volume=%d\n", settings.volume);
-    if (settings.w) fprintf(f, "window=%d,%d,%d,%d\nfullscreen=%d\n", settings.x, settings.y, settings.w, settings.h, settings.full);
+    for (int g = 0; g < 2; g++)
+        if (settings.geo[g].w) fprintf(f, "window%d=%d,%d,%d,%d\nfullscreen%d=%d\n", g, settings.geo[g].x, settings.geo[g].y,
+                                       settings.geo[g].w, settings.geo[g].h, g, settings.geo[g].full);
+    fprintf(f, "integer_scaling=%d\nsmooth_scaling=%d\n", settings.integer_scale, settings.smooth);
     if (settings.archive[0]) fprintf(f, "archive=%s\n", settings.archive);
     if (settings.archive2[0]) fprintf(f, "archive2=%s\n", settings.archive2);
     fprintf(f, "game=%d\n", settings.game);
@@ -608,8 +637,8 @@ int main(int argc, char **argv) {
     }
     int scale = best_scale(), ww = SCREEN_W * scale, wh = SCREEN_H * scale;
     int wx = SDL_WINDOWPOS_CENTERED, wy = SDL_WINDOWPOS_CENTERED;
-    if (settings.w >= SCREEN_W / 2 && settings.h >= SCREEN_H / 2 && on_a_display(settings.x, settings.y, settings.w, settings.h)) {
-        ww = settings.w; wh = settings.h; wx = settings.x; wy = settings.y;
+    if (GEO.w >= 120 && GEO.h >= 100 && on_a_display(GEO.x, GEO.y, GEO.w, GEO.h)) {
+        ww = GEO.w; wh = GEO.h; wx = GEO.x; wy = GEO.y;
     }
     win = SDL_CreateWindow(games[running].name, wx, wy, ww, wh,
                            SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
@@ -619,6 +648,7 @@ int main(int argc, char **argv) {
     SDL_RenderSetLogicalSize(ren, SCREEN_W, SCREEN_H);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SCREEN_W, SCREEN_H);
+    apply_display();
 #ifdef _WIN32
     install_menus();
     SDL_SetWindowSize(win, ww, wh);                          /* the client area, now that it has a menu bar */
@@ -634,14 +664,14 @@ int main(int argc, char **argv) {
     vfs_host_choose = choose_saved_game;
     input_live = 1;
     prefs_load();
-    if (settings.full) toggle_fullscreen();
+    if (GEO.full) toggle_fullscreen();
     freq = SDL_GetPerformanceFrequency(); t0 = SDL_GetPerformanceCounter(); tick0 = 0;
     int how = setjmp(done);
     if (!how) { port_run_game(); how = 1; }
     if (how == 1) prefs_save();
     /* the window as it was left (its windowed geometry, if fullscreen) */
-    settings.full = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
-    if (!settings.full) { SDL_GetWindowPosition(win, &settings.x, &settings.y); SDL_GetWindowSize(win, &settings.w, &settings.h); }
+    GEO.full = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+    if (!GEO.full) { SDL_GetWindowPosition(win, &GEO.x, &GEO.y); SDL_GetWindowSize(win, &GEO.w, &GEO.h); }
     settings_save();
     if (how == 1 && switch_to >= 0) { settings.game = switch_to; settings_save(); }
     SDL_DestroyRenderer(ren); SDL_DestroyWindow(win);

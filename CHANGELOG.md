@@ -4,6 +4,11 @@
 
 ### Added
 - Help > About This Port, with the credits
+- Options > Display > Integer Scaling: whole-number scaling only, every pixel the same size
+- Options > Display > Smooth Scaling
+
+### Changed
+- Each game remembers its own window size and position
 
 ## [0.1.0 Beta] - 2026-11-14
 

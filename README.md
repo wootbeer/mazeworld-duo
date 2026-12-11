@@ -39,7 +39,7 @@ into `Mazeworld.exe`.
 - Mazeworld Original: 1 to 4 pick the ability. Options > Classic Mouse Controls brings back the
   original's mouse controls.
 - Ctrl is the Mac's Command key (Ctrl+G play, Ctrl+N new game, Ctrl+Q quit).
-- Alt+Enter: fullscreen.
+- Alt+Enter: fullscreen. Options > Display has Integer Scaling and Smooth Scaling.
 - Settings and high scores go in `%APPDATA%\Mazeworld\Mazeworld Catacombs`. Saved games go
   where you choose.
 
